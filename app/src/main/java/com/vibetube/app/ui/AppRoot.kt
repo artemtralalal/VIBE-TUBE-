@@ -7,7 +7,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.*
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.pager.VerticalPager
@@ -53,41 +57,27 @@ private enum class Tab(val label: String, val icon: ImageVector, val selected: I
 
 @Composable
 fun AppRoot(vm: AppViewModel) {
-    var splash by remember { mutableStateOf(true) }
-    val scale = remember { androidx.compose.animation.core.Animatable(0.7f) }
-    val alpha = remember { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(Unit) {
-        alpha.animateTo(1f, tween(500))
-        scale.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 220f))
-        delay(1200)
-        alpha.animateTo(0f, tween(350))
-        splash = false
-    }
-    if (splash) {
-        VibeBackground(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.graphicsLayer(alpha = alpha.value, scaleX = scale.value, scaleY = scale.value)) {
-                    GlassBox(shape = RoundedCornerShape(32.dp), alpha = 0.14f) {
-                        Box(Modifier.size(120.dp), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.PlayCircle, null, tint = VibeBlue, modifier = Modifier.size(72.dp))
-                        }
-                    }
-                    Spacer(Modifier.height(20.dp))
-                    Text("VibeTube", fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, color = TextPrimary)
-                    Spacer(Modifier.height(6.dp))
-                    Text("Смотри. Слушай. Вибрируй.", color = VibeBlue, fontSize = 15.sp)
-                }
-            }
-        }
+    var intro by remember { mutableStateOf(true) }
+    val themeMode by vm.themeMode.collectAsState()
+    val bgCustom by vm.bgColor.collectAsState()
+    val accent by vm.accentColor.collectAsState()
+    val auroraOn by vm.aurora.collectAsState()
+    val mode = themeModeFromString(themeMode)
+    val palette = paletteFor(mode, Calendar.getInstance().get(Calendar.HOUR_OF_DAY), auroraOn, runCatching { Color(android.graphics.Color.parseColor(bgCustom)) }.getOrNull(), runCatching { Color(android.graphics.Color.parseColor(accent)) }.getOrElse { VibePurple })
+
+    LaunchedEffect(Unit) { vm.importSeedVideo() }
+
+    if (intro) {
+        VibeIntro { intro = false }
     } else {
         val user by vm.currentUser.collectAsState()
         AnimatedContent(targetState = user != null, label = "auth") { logged ->
-            if (logged) MainShell(vm) else AuthScreen(vm)
+            if (logged) MainShell(vm, palette) else AuthScreen(vm, palette)
         }
     }
 }
 @Composable
-fun AuthScreen(vm: AppViewModel) {
+fun AuthScreen(vm: AppViewModel, palette: VibePalette = VibePalette(VibeBg, VibeBg2, VibePurple.copy(alpha=0.18f), VibeBlue.copy(alpha=0.12f), false, false, true)) {
     var isReg by remember { mutableStateOf(false) }
     var username by remember { mutableStateOf("") }
     var nickname by remember { mutableStateOf("") }
@@ -95,7 +85,7 @@ fun AuthScreen(vm: AppViewModel) {
     var msg by remember { mutableStateOf("") }
     var avatar by remember { mutableStateOf<Uri?>(null) }
     val pickAvatar = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { avatar = it }
-    VibeBackground(Modifier.fillMaxSize()) {
+    VibeBackground(Modifier.fillMaxSize(), palette) {
         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
             GlassBox(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -149,29 +139,41 @@ fun GlassActionButton(text: String, highlight: Boolean = false, modifier: Modifi
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainShell(vm: AppViewModel) {
+fun MainShell(
+    vm: AppViewModel,
+    palette: VibePalette = VibePalette(VibeBg, VibeBg2, VibePurple.copy(alpha=0.18f), VibeBlue.copy(alpha=0.12f), false, false, true)
+) {
     var tab by remember { mutableStateOf(Tab.Home) }
     var showUpload by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showPlayer by remember { mutableStateOf(false) }
+    var showWinter by remember { mutableStateOf(false) }
+    var vibeMusic by remember { mutableStateOf(false) }
     var searchMode by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     val now by vm.player.nowPlaying.collectAsState()
     val playing by vm.player.isPlaying.collectAsState()
+    val labels by vm.showLabels.collectAsState()
+    val navPos by vm.navPosition.collectAsState()
 
     LaunchedEffect(playing, now.type) {
         while (playing) { vm.player.tick(); delay(500) }
     }
 
-    VibeBackground(Modifier.fillMaxSize()) {
+    if (vibeMusic) {
+        VibeMusicScreen(vm, palette) { vibeMusic = false }
+        return
+    }
+
+    VibeBackground(Modifier.fillMaxSize(), palette) {
         Scaffold(containerColor = Color.Transparent,
-            bottomBar = { BottomGlassBar(tab, { tab = it }, now.type == NowPlayingType.MUSIC && playing) }
+            bottomBar = { BottomGlassBar(tab, { tab = it }, now.type == NowPlayingType.MUSIC && playing, labels, navPos, vm) }
         ) { pad ->
             Box(Modifier.fillMaxSize().padding(pad)) {
                 Column(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f)) {
                         when (tab) {
-                            Tab.Home -> HomeScreen(vm, query, searchMode, { searchMode = it }, { query = it }, { showUpload = true }, { showPlayer = true })
+                            Tab.Home -> HomeScreen(vm, query, searchMode, { searchMode = it }, { query = it }, { showUpload = true }, { showPlayer = true }, { vibeMusic = true })
                             Tab.Shorts -> ShortsScreen(vm)
                             Tab.Music -> MusicScreen(vm)
                             Tab.Subs -> SubsScreen(vm) { showPlayer = true }
@@ -189,30 +191,96 @@ fun MainShell(vm: AppViewModel) {
     }
 
     if (showUpload) UploadDialog(vm, tab == Tab.Shorts) { showUpload = false }
-    if (showSettings) SettingsDialog(vm) { showSettings = false }
-    if (showPlayer && now.type == NowPlayingType.VIDEO) VideoPlayerDialog(vm) { showPlayer = false }
+    if (showSettings) SettingsDialog(vm, onWinter = { showWinter = true }) { showSettings = false }
+    if (showWinter) WinterApplyDialog(vm) { showWinter = false }
+    if (showPlayer && now.type == NowPlayingType.VIDEO) VideoPlayerDialog(vm, onDismiss = { showPlayer = false }, winter = palette.snow)
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BottomGlassBar(current: Tab, onSelect: (Tab) -> Unit, musicPlaying: Boolean) {
-    GlassBox(Modifier.fillMaxWidth().padding(12.dp), shape = RoundedCornerShape(28.dp), alpha = 0.12f) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
-            Tab.entries.forEach { t ->
-                val selected = current == t
-                val isMusic = t == Tab.Music
-                Column(Modifier.weight(1f).clickable { onSelect(t) }.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(contentAlignment = Alignment.Center) {
-                        if (isMusic) {
-                            val glow = if (musicPlaying) VibePurple.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.08f)
-                            Box(Modifier.size(52.dp).clip(CircleShape).background(Brush.linearGradient(listOf(glow, VibeBlue.copy(alpha = if (musicPlaying) 0.35f else 0.06f)))).border(1.dp, if (musicPlaying) VibeBlue.copy(alpha=0.6f) else GlassBorder, CircleShape), contentAlignment = Alignment.Center) {
-                                Icon(if (selected) t.selected else t.icon, null, tint = TextPrimary)
+private fun BottomGlassBar(
+    current: Tab,
+    onSelect: (Tab) -> Unit,
+    musicPlaying: Boolean,
+    labels: Boolean,
+    navPos: String,
+    vm: AppViewModel
+) {
+    var dragging by remember { mutableStateOf(false) }
+    var dx by remember { mutableFloatStateOf(0f) }
+    var dy by remember { mutableFloatStateOf(0f) }
+    var pressed by remember { mutableStateOf<Tab?>(null) }
+    val labelProgress = remember { Animatable(0f) }
+    LaunchedEffect(labels) { labelProgress.animateTo(if (labels) 1f else 0f, tween(250)) }
+
+    val align = when (navPos) {
+        "left" -> Alignment.CenterStart
+        "right" -> Alignment.CenterEnd
+        "top" -> Alignment.TopCenter
+        else -> Alignment.BottomCenter
+    }
+    val topPad = if (navPos == "top") 8.dp else 0.dp
+
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp).windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom))) {
+        GlassBox(
+            Modifier
+                .width(if (dragging) 360.dp else 330.dp)
+                .offset(x = dx.dp, y = if (navPos == "top") (-dy).dp else (-dy).dp)
+                .pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragStart = { dragging = true },
+                        onDragEnd = {
+                            dragging = false
+                            val newPos = when {
+                                dx < -60f -> "left"
+                                dx > 60f -> "right"
+                                dy > 60f -> "top"
+                                else -> "center"
                             }
-                        } else {
-                            Icon(if (selected) t.selected else t.icon, null, tint = if (selected) VibeBlue else TextSecondary)
+                            vm.setNavPosition(newPos)
+                            dx = 0f; dy = 0f
+                        }
+                    ) { change, drag ->
+                        change.consume()
+                        dx = (dx + drag.x).coerceIn(-140f, 140f)
+                        dy = (dy + drag.y).coerceIn(0f, 140f)
+                    }
+                }
+                .border(if (dragging) 1.dp else 0.dp, VibeBlue.copy(alpha = 0.9f), RoundedCornerShape(28.dp)),
+            shape = RoundedCornerShape(28.dp), alpha = if (dragging) 0.22f else 0.12f
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 10.dp).padding(top = topPad), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
+                Tab.entries.forEach { t ->
+                    val selected = current == t
+                    val isMusic = t == Tab.Music
+                    val showText = pressed == t || labelProgress.value > 0.5f
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clickable { onSelect(t) }
+                            .pointerInput(t) {
+                                detectTapGestures(
+                                    onPress = { pressed = t; tryAwaitRelease(); pressed = null },
+                                    onTap = { onSelect(t) }
+                                )
+                            }
+                            .padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            if (isMusic) {
+                                val glow = if (musicPlaying) VibePurple.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.08f)
+                                Box(Modifier.size(52.dp).clip(CircleShape).background(Brush.linearGradient(listOf(glow, VibeBlue.copy(alpha = if (musicPlaying) 0.35f else 0.06f)))).border(1.dp, if (musicPlaying) VibeBlue.copy(alpha=0.6f) else GlassBorder, CircleShape), contentAlignment = Alignment.Center) {
+                                    Icon(if (selected) t.selected else t.icon, null, tint = TextPrimary)
+                                }
+                            } else {
+                                Icon(if (selected) t.selected else t.icon, null, tint = if (selected) VibeBlue else TextSecondary)
+                            }
+                        }
+                        androidx.compose.animation.AnimatedVisibility(visible = showText, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                            Text(t.label, fontSize = 10.sp, color = if (selected) TextPrimary else TextSecondary, maxLines = 1)
                         }
                     }
-                    Spacer(Modifier.height(2.dp))
-                    Text(t.label, fontSize = 10.sp, color = if (selected) TextPrimary else TextSecondary, maxLines = 1)
                 }
             }
         }
@@ -228,7 +296,31 @@ fun MiniPlayer(vm: AppViewModel, onOpen: () -> Unit) {
     
     
     val progress = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
-    GlassBox(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clickable { onOpen() }, shape = RoundedCornerShape(20.dp), alpha = 0.14f) {
+    var dragX by remember { mutableFloatStateOf(0f) }
+    var dragY by remember { mutableFloatStateOf(0f) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val maxX = with(density) { 240.dp.toPx() }
+    val maxY = with(density) { 320.dp.toPx() }
+    GlassBox(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .offset(x = (dragX / density.density).dp, y = (-dragY / density.density).dp)
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragEnd = {
+                        dragX = if (dragX > 0f) maxX else -maxX
+                        dragY = if (dragY > 0f) maxY else 0f
+                    }
+                ) { change, d ->
+                    change.consume()
+                    dragX = (dragX + d.x).coerceIn(-maxX, maxX)
+                    dragY = (dragY + d.y).coerceIn(0f, maxY)
+                }
+            }
+            .clickable { onOpen() },
+        shape = RoundedCornerShape(20.dp), alpha = 0.14f
+    ) {
         Column {
             Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
@@ -257,7 +349,7 @@ fun fmtTime(ms: Long): String {
 fun fmtDate(ts: Long): String = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(ts))
 
 @Composable
-fun HomeScreen(vm: AppViewModel, query: String, searchMode: Boolean, setSearch: (Boolean) -> Unit, setQuery: (String) -> Unit, onUpload: () -> Unit, onOpenPlayer: () -> Unit) {
+fun HomeScreen(vm: AppViewModel, query: String, searchMode: Boolean, setSearch: (Boolean) -> Unit, setQuery: (String) -> Unit, onUpload: () -> Unit, onOpenPlayer: () -> Unit, onVibeMusic: () -> Unit = {}) {
     val videos by vm.allVideos.collectAsState()
     val me by vm.userId.collectAsState()
     var cat by remember { mutableStateOf("Все") }
@@ -272,6 +364,7 @@ fun HomeScreen(vm: AppViewModel, query: String, searchMode: Boolean, setSearch: 
             } else {
                 Text("VibeTube", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                 Spacer(Modifier.weight(1f))
+                IconButton(onClick = onVibeMusic) { Icon(Icons.Default.GraphicEq, null, tint = VibeBlue) }
                 IconButton(onClick = { setSearch(true) }) { Icon(Icons.Default.Search, null, tint = TextPrimary) }
                 IconButton(onClick = { }) { Icon(Icons.Outlined.Notifications, null, tint = TextPrimary) }
                 IconButton(onClick = onUpload) { Icon(Icons.Default.AddCircle, null, tint = VibeBlue) }
@@ -620,15 +713,48 @@ fun UploadDialog(vm: AppViewModel, defaultShort: Boolean, onDismiss: () -> Unit)
     })
 }
 @Composable
-fun SettingsDialog(vm: AppViewModel, onDismiss: () -> Unit) {
+@OptIn(ExperimentalMaterial3Api::class)
+fun SettingsDialog(vm: AppViewModel, onWinter: () -> Unit, onDismiss: () -> Unit) {
     val dark by vm.darkTheme.collectAsState()
     val autoplay by vm.autoplay.collectAsState()
     val notifs by vm.notifications.collectAsState()
     val quality by vm.quality.collectAsState()
+    val theme by vm.themeMode.collectAsState()
+    val bgCol by vm.bgColor.collectAsState()
+    val accCol by vm.accentColor.collectAsState()
+    val aurora by vm.aurora.collectAsState()
+    val labels by vm.showLabels.collectAsState()
+    val pStyle by vm.playerStyle.collectAsState()
+    val bgPlay by vm.bgPlay.collectAsState()
+    val modes = listOf("system" to "По времени", "day" to "День", "morning" to "Утро", "evening" to "Вечер", "night" to "Ночь", "winter" to "Зима")
+    val themes = listOf("#080412", "#0B1A2E", "#1A1030", "#101810", "#1C0E1E")
+    val accents = listOf("#7B61FF", "#4FD1FF", "#FF6B9A", "#FFD166", "#6FFFD4")
     AlertDialog(onDismissRequest=onDismiss, containerColor=Color(0xFF17102A), confirmButton={}, title={Text("Настройки", color=TextPrimary)}, text={
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
+                GlassBox(Modifier.fillMaxWidth(), alpha = 0.16f, shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text("НОВОЕ ОБНОВЛЕНИЕ", color = Color(0xFF7FE7FF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Зимняя тема", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text("Голубой фон, снежинки, северное сияние и снег на плеере.", color = TextSecondary, fontSize = 12.sp)
+                        Spacer(Modifier.height(8.dp))
+                        GlassActionButton("Открыть зимнюю тему", highlight = true, modifier = Modifier.fillMaxWidth()) { onWinter() }
+                    }
+                }
+            }
+            item { Text("Тема и цвета", color = TextPrimary, fontWeight = FontWeight.SemiBold) }
+            item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(modes) { (id, name) -> GlassButtonBg(Modifier.clickable { vm.setThemeMode(id) }, shape = RoundedCornerShape(10.dp), highlight = theme == id) { Box(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) { Text(name, color = TextPrimary, fontSize = 12.sp) } } } } }
+            item { Text("Цвет фона", color = TextSecondary, fontSize = 12.sp) }
+            item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { themes.forEach { c -> Box(Modifier.size(34.dp).clip(CircleShape).background(Color(android.graphics.Color.parseColor(c))).clickable { vm.setBgColor(c) }.border(if (bgCol == c) 2.dp else 0.dp, VibeBlue, CircleShape)) } } }
+            item { Text("Цвет акцента", color = TextSecondary, fontSize = 12.sp) }
+            item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { accents.forEach { c -> Box(Modifier.size(34.dp).clip(CircleShape).background(Color(android.graphics.Color.parseColor(c))).clickable { vm.setAccentColor(c) }.border(if (accCol == c) 2.dp else 0.dp, Color.White, CircleShape)) } } }
+            item { SettingSwitch("Северное сияние ночью (60-70%)", aurora) { vm.setAurora(it) } }
+            item { SettingSwitch("Подписи кнопок внизу", labels) { vm.setShowLabels(it) } }
             item { SettingSwitch("Тёмная тема", dark) { vm.setDark(it) } }
+            item { SettingSwitch("Фоновая игра при выключенном экране", bgPlay) { vm.setBgPlay(it) } }
             item { SettingSwitch("Автовоспроизведение", autoplay) { vm.setAutoplay(it) } }
+            item { Text("Стиль плеера", color = TextPrimary, fontWeight = FontWeight.SemiBold) }
+            item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("vibe" to "Vibe", "youtube_music" to "YouTube Music", "minimal" to "Минимал").forEach { (id, name) -> GlassButtonBg(Modifier.clickable { vm.setPlayerStyle(id) }, shape = RoundedCornerShape(10.dp), highlight = pStyle == id) { Box(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) { Text(name, color = TextPrimary, fontSize = 12.sp) } } } } }
             item { SettingSwitch("Уведомления", notifs) { vm.setNotifications(it) } }
             item { Text("Качество видео: $quality", color=TextPrimary) }
             item { Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){ listOf("Auto","720p","1080p").forEach { q -> GlassButtonBg(Modifier.clickable{vm.setQuality(q)}, shape=RoundedCornerShape(10.dp), highlight=q==quality){ Box(Modifier.padding(8.dp)){ Text(q, color=TextPrimary) } } } } }
@@ -641,9 +767,9 @@ fun SettingsDialog(vm: AppViewModel, onDismiss: () -> Unit) {
 
 @Composable fun SettingSwitch(label:String, value:Boolean, on:(Boolean)->Unit){ Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically){ Text(label, color=TextPrimary, modifier=Modifier.weight(1f)); Switch(value, on, colors=SwitchDefaults.colors(checkedThumbColor=VibeBlue, checkedTrackColor=VibePurple)) } }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun VideoPlayerDialog(vm: AppViewModel, onDismiss: () -> Unit) {
+fun VideoPlayerDialog(vm: AppViewModel, onDismiss: () -> Unit, winter: Boolean = false) {
     val now by vm.player.nowPlaying.collectAsState()
     val playing by vm.player.isPlaying.collectAsState()
     val pos by vm.player.position.collectAsState()
@@ -658,55 +784,210 @@ fun VideoPlayerDialog(vm: AppViewModel, onDismiss: () -> Unit) {
     val sub by (if (vid != null && uid != null && uid != vid.ownerId) vm.repo.observeSubscribed(uid, vid.ownerId) else flowOf(false)).collectAsState(initial = false)
     val comments by (vid?.let { vm.repo.observeComments(it.id) } ?: flowOf<List<com.vibetube.app.data.model.CommentEntity>>(emptyList())).collectAsState(initial = emptyList<com.vibetube.app.data.model.CommentEntity>())
     var comment by remember { mutableStateOf("") }
+    var controls by remember { mutableStateOf(true) }
+    var fullscreen by remember { mutableStateOf(false) }
+    var speed by remember { mutableFloatStateOf(1f) }
+    var quality by remember { mutableStateOf("Auto") }
+    var disliked by remember(vid) { mutableStateOf(vid?.let { vm.isDisliked(it.id) } ?: false) }
+    var seeking by remember { mutableStateOf(false) }
 
     AlertDialog(onDismissRequest=onDismiss, containerColor=Color(0xFF120A22), confirmButton={}, modifier=Modifier.fillMaxSize(), title={}, text={
         LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
-                Box(Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(18.dp)).background(Color.Black)) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(if (fullscreen) 620.dp else 230.dp)
+                        .clip(RoundedCornerShape(if (fullscreen) 0.dp else 18.dp))
+                        .background(Color.Black)
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onTap = { controls = !controls },
+                                onDoubleTap = { o ->
+                                    val third = size.width / 3
+                                    when {
+                                        o.x < third -> vm.player.seekTo((pos - 10000).coerceAtLeast(0))
+                                        o.x > third * 2 -> vm.player.seekTo((pos + 10000).coerceAtMost(dur))
+                                        else -> vm.player.toggle()
+                                    }
+                                }
+                            )
+                        }
+                ) {
                     VideoSurface(vm)
-                }
-            }
-            item { Text(now.title, color=TextPrimary, fontSize=20.sp, fontWeight=FontWeight.Bold) }
-            item { Text("${author?.nickname ?: ""} • ${video?.views ?: 0} просмотров • ${video?.let { fmtDate(it.createdAt) } ?: ""}", color=TextSecondary, fontSize=12.sp) }
-            item {
-                val prog = if (dur>0) pos.toFloat()/dur else 0f
-                Slider(value=prog, onValueChange={ vm.player.seekTo((it*dur).toLong()) }, colors=SliderDefaults.colors(thumbColor=VibeBlue, activeTrackColor=VibePurple))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween){ Text(fmtTime(pos), color=TextSecondary); Text(fmtTime(dur), color=TextSecondary) }
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GlassActionButton(if (playing) "Пауза" else "Играть", modifier=Modifier.weight(1f), highlight=true) { vm.player.toggle() }
-                    if (video != null && me != null) GlassActionButton(if (liked) "Лайк $likes" else "Лайк $likes", modifier=Modifier.weight(1f)) { vm.toggleLike(video!!, liked) }
-                }
-            }
-            item {
-                if (video != null && me != null && me != video!!.ownerId) {
-                    GlassActionButton(if (sub) "Вы подписаны" else "Подписаться", modifier=Modifier.fillMaxWidth()) { vm.toggleSubscribe(video!!.ownerId, sub) }
-                }
-            }
-            item { Text(video?.description ?: "", color=TextSecondary) }
-            item { Text("Комментарии", color=TextPrimary, fontWeight=FontWeight.SemiBold, fontSize=18.sp) }
-            item {
-                GlassField(comment, {comment=it}, "Написать комментарий")
-                Spacer(Modifier.height(8.dp))
-                GlassActionButton("Отправить", highlight=true, modifier=Modifier.fillMaxWidth()) {
-                    val vid = video?.id ?: return@GlassActionButton
-                    if (comment.isNotBlank()) { vm.addComment(vid, comment); comment="" }
-                }
-            }
-            items(comments, key={it.id}) { c ->
-                val ca by vm.repo.observeUser(c.authorId).collectAsState(initial = null)
-                GlassBox(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
-                    Row(verticalAlignment=Alignment.CenterVertically) {
-                        Avatar(ca?.avatarUri, ca?.nickname ?: "U", 30.dp); Spacer(Modifier.width(8.dp))
-                        Column(Modifier.weight(1f)) { Text(ca?.nickname ?: "", color=TextPrimary, fontWeight=FontWeight.SemiBold, fontSize=13.sp); Text(fmtDate(c.createdAt), color=TextSecondary, fontSize=11.sp) }
-                        if (c.authorId == me) IconButton(onClick={ vm.deleteComment(c.id) }) { Icon(Icons.Default.Delete, null, tint=TextSecondary) }
+                    if (winter) SnowCap(Modifier.fillMaxWidth().height(10.dp), fall = !controls)
+                    androidx.compose.animation.AnimatedVisibility(visible = controls, enter = fadeIn(), exit = fadeOut()) {
+                        Column(Modifier.fillMaxSize()) {
+                            Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                GlassButtonBg(Modifier.clickable { onDismiss() }, shape = CircleShape) { Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) } }
+                                Row {
+                                    GlassButtonBg(Modifier.clickable { speed = if (speed >= 2f) 0.5f else speed + 0.25f; vm.player.player.setPlaybackParameters(androidx.media3.common.PlaybackParameters(speed)) }, shape = RoundedCornerShape(10.dp)) { Box(Modifier.padding(8.dp)) { Text("${speed}x", color = Color.White, fontSize = 12.sp) } }
+                                    Spacer(Modifier.width(6.dp))
+                                    GlassButtonBg(Modifier.clickable { quality = when (quality) { "Auto" -> "720p"; "720p" -> "1080p"; else -> "Auto" }; vm.player.player.videoScalingMode = if (quality == "Auto") androidx.media3.common.C.VIDEO_SCALING_MODE_SCALE_TO_FIT else androidx.media3.common.C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING }, shape = RoundedCornerShape(10.dp)) { Box(Modifier.padding(8.dp)) { Text(quality, color = Color.White, fontSize = 12.sp) } }
+                                    Spacer(Modifier.width(6.dp))
+                                    GlassButtonBg(Modifier.clickable { fullscreen = !fullscreen }, shape = CircleShape) { Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) { Icon(if (fullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen, null, tint = Color.White) } }
+                                }
+                            }
+                            Spacer(Modifier.weight(1f))
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(fmtTime(pos), color = Color.White, fontSize = 11.sp)
+                                Box(Modifier.weight(1f).height(if (seeking) 26.dp else 14.dp).padding(horizontal = 6.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.18f)).pointerInput(Unit) {
+                                    detectTapGestures(onPress = { o ->
+                                        seeking = true
+                                        val p = (o.x / size.width).coerceIn(0f, 1f)
+                                        vm.player.seekTo((p * dur).toLong())
+                                        tryAwaitRelease(); seeking = false
+                                    })
+                                }, contentAlignment = Alignment.Center) {
+                                    Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(VibeBlue.copy(alpha = 0.7f)))
+                                    Box(Modifier.offset(x = ((if (dur > 0) pos.toFloat() / dur else 0f) * size.width).dp).size(if (seeking) 20.dp else 12.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color.White, VibeBlue))))
+                                }
+                                Text(fmtTime(dur), color = Color.White, fontSize = 11.sp)
+                                IconButton(onClick = { vm.player.toggle() }) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Color.White) }
+                            }
+                        }
                     }
-                    Spacer(Modifier.height(4.dp))
-                    Text(c.text, color=TextPrimary)
-                } }
+                }
             }
-            item { TextButton(onClick=onDismiss){ Text("Закрыть плеер", color=VibeBlue) } }
+            if (!fullscreen) {
+                item { Text(now.title, color=TextPrimary, fontSize=20.sp, fontWeight=FontWeight.Bold) }
+                item { Text("${author?.nickname ?: ""} • ${vid?.views ?: 0} просмотров • ${vid?.let { fmtDate(it.createdAt) } ?: ""}", color=TextSecondary, fontSize=12.sp) }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (vid != null && uid != null) {
+                            LikeButton(liked, likes, Modifier.height(40.dp)) { vm.toggleLike(vid!!, liked) }
+                            GlassButtonBg(Modifier.clickable { disliked = !disliked; vid?.let { vm.setDislike(it.id, disliked) } }, shape = RoundedCornerShape(12.dp)) {
+                                Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(if (disliked) Icons.Default.ThumbDown else Icons.Outlined.ThumbDown, null, tint = if (disliked) Color(0xFFFF9A4D) else TextSecondary)
+                                    Text("Дизлайк", color = if (disliked) Color(0xFFFF9A4D) else TextSecondary, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        GlassActionButton(if (playing) "Пауза" else "Играть", highlight=true, modifier=Modifier.weight(1f)) { vm.player.toggle() }
+                    }
+                }
+                item {
+                    if (vid != null && uid != null && uid != vid!!.ownerId) {
+                        GlassActionButton(if (sub) "Вы подписаны" else "Подписаться", modifier=Modifier.fillMaxWidth()) { vm.toggleSubscribe(vid!!.ownerId, sub) }
+                    }
+                }
+                item { Text(vid?.description ?: "", color=TextSecondary) }
+                item { Text("Комментарии", color=TextPrimary, fontWeight=FontWeight.SemiBold, fontSize=18.sp) }
+                item {
+                    GlassField(comment, {comment=it}, "Написать комментарий")
+                    Spacer(Modifier.height(8.dp))
+                    GlassActionButton("Отправить", highlight=true, modifier=Modifier.fillMaxWidth()) {
+                        val id = vid?.id ?: return@GlassActionButton
+                        if (comment.isNotBlank()) { vm.addComment(id, comment); comment="" }
+                    }
+                }
+                items(comments, key={it.id}) { c ->
+                    val ca by vm.repo.observeUser(c.authorId).collectAsState(initial = null)
+                    GlassBox(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Avatar(ca?.avatarUri, ca?.nickname ?: "U", 30.dp); Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) { Text(ca?.nickname ?: "", color=TextPrimary, fontWeight=FontWeight.SemiBold, fontSize=13.sp); Text(fmtDate(c.createdAt), color=TextSecondary, fontSize=11.sp) }
+                            if (c.authorId == me) IconButton(onClick={ vm.deleteComment(c.id) }) { Icon(Icons.Default.Delete, null, tint=TextSecondary) }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(c.text, color=TextPrimary)
+                    } }
+                }
+                item { TextButton(onClick=onDismiss){ Text("Свернуть в мини-плеер", color=VibeBlue) } }
+            }
         }
     })
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WinterApplyDialog(vm: AppViewModel, onDismiss: () -> Unit) {
+    AlertDialog(onDismissRequest = onDismiss, containerColor = Color(0xFF06182E), confirmButton = {}, modifier = Modifier.fillMaxSize(), title = {}, text = {
+        Box(Modifier.fillMaxSize()) {
+            WinterBackdrop(Modifier.fillMaxSize())
+            Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Spacer(Modifier.height(40.dp))
+                    Text("ЗИМНЯЯ ТЕМА", color = Color(0xFFBEEBFF), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text("VibeTube", color = Color.White, fontSize = 42.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Снег, сияние, холодный свет", color = Color(0xFF9FD8FF), fontSize = 16.sp)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Снежинки падают случайно: то маленькие, то большие. Ночью их меньше, а иногда появляется северное сияние.", color = Color(0xFFBEEBFF).copy(alpha = 0.8f), fontSize = 13.sp)
+                    Spacer(Modifier.height(16.dp))
+                    GlassActionButton("Применить", highlight = true, modifier = Modifier.fillMaxWidth()) {
+                        vm.setThemeMode("winter"); vm.setBgColor("#071228"); vm.setAccentColor("#7FE7FF"); vm.setAurora(true); onDismiss()
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(onClick = onDismiss) { Text("Отмена", color = Color(0xFF9FD8FF)) }
+                }
+            }
+        }
+    })
+}
+
+/** Отдельный Vibe Music: тёмная тема без градиента, музыка, обложки, эквалайзер и эффекты. */
+@Composable
+fun VibeMusicScreen(vm: AppViewModel, palette: VibePalette, onBack: () -> Unit) {
+    val tracks by vm.myMusic.collectAsState()
+    val playlists by vm.myPlaylists.collectAsState()
+    val now by vm.player.nowPlaying.collectAsState()
+    val playing by vm.player.isPlaying.collectAsState()
+    val pos by vm.player.position.collectAsState()
+    val dur by vm.player.duration.collectAsState()
+    var eq by remember { mutableStateOf(false) }
+    val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { vm.addMusicFromUri(it, it.lastPathSegment?.substringAfterLast('/') ?: "Трек") }
+    }
+    Column(Modifier.fillMaxSize().background(Color(0xFF0A0A0E))) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = TextPrimary) }
+            Text("Vibe Music", color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = { eq = !eq }) { Icon(Icons.Default.GraphicEq, null, tint = VibeBlue) }
+        }
+        // Обложка и основной плеер
+        GlassBox(Modifier.fillMaxWidth().padding(horizontal = 16.dp), alpha = 0.06f) {
+            Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(200.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF14141A)), contentAlignment = Alignment.Center) {
+                    if (now.coverUri != null) AsyncImage(now.coverUri, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    else Icon(Icons.Default.Album, null, tint = Color(0xFF3A3A44), modifier = Modifier.size(90.dp))
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(now.title.ifBlank { "Ничего не играет" }, color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                Text(now.subtitle, color = TextSecondary, fontSize = 13.sp)
+                Spacer(Modifier.height(10.dp))
+                val prog = if (dur > 0) pos.toFloat() / dur else 0f
+                Slider(value = prog, onValueChange = { vm.player.seekTo((it * dur).toLong()) }, colors = SliderDefaults.colors(thumbColor = VibeBlue, activeTrackColor = VibePurple))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    IconButton(onClick = { vm.setShuffle(!vm.shuffle.value) }) { Icon(Icons.Default.Shuffle, null, tint = TextPrimary) }
+                    IconButton(onClick = { vm.player.toggle() }) { Icon(if (playing) Icons.Default.PauseCircle else Icons.Default.PlayCircle, null, tint = VibeBlue, modifier = Modifier.size(52.dp)) }
+                    IconButton(onClick = { val n = when (vm.repeat.value) { "off" -> "all"; "all" -> "one"; else -> "off" }; vm.setRepeat(n) }) { Icon(Icons.Default.Repeat, null, tint = TextPrimary) }
+                }
+            }
+        }
+        if (eq) {
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.padding(horizontal = 16.dp)) { EqualizerCard(vm) }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.padding(horizontal = 16.dp)) {
+            GlassActionButton("Добавить MP3", highlight = true, modifier = Modifier.weight(1f)) { pickAudio.launch(arrayOf("audio/*")) }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("Плейлисты: ${playlists.size} • Треков: ${tracks.size}", color = TextSecondary, modifier = Modifier.padding(horizontal = 16.dp))
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
+            items(tracks, key = { it.id }) { t ->
+                GlassBox(Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable { vm.playMusic(t) }) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.MusicNote, null, tint = if (now.id == t.id) VibeBlue else TextSecondary)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) { Text(t.title, color = TextPrimary); Text(t.artist, color = TextSecondary, fontSize = 12.sp) }
+                        IconButton(onClick = { vm.removeMusic(t.id) }) { Icon(Icons.Default.Delete, null, tint = TextSecondary) }
+                    }
+                }
+            }
+        }
+    }
 }
