@@ -130,9 +130,11 @@ private fun DrawScope.drawAurora(t: Float) {
         val path = Path()
         val baseY = h * (0.16f + band * 0.09f)
         path.moveTo(0f, baseY)
-        for (x in 0..w step 12) {
+        var x = 0f
+        while (x <= w) {
             val y = baseY + sin(x * 0.006f + t * 0.00035f + band) * (26f + band * 12f)
-            path.lineTo(x.toFloat(), y)
+            path.lineTo(x, y)
+            x += 12f
         }
         path.lineTo(w, 0f); path.lineTo(0f, 0f); path.close()
         val c = listOf(Color(0xFF6FFFD4), Color(0xFF7AA8FF), Color(0xFFC08BFF))[band]
@@ -141,7 +143,7 @@ private fun DrawScope.drawAurora(t: Float) {
 }
 
 private fun DrawScope.drawSnowflake(pos: Offset, radius: Float, color: Color, seed: Int) {
-    val rnd = Random(seed)
+    val rnd = java.util.Random(seed.toLong())
     rotate(rnd.nextFloat() * 360f, pos) {
         for (i in 0 until 6) {
             val a = i * 60f
@@ -162,9 +164,11 @@ fun SnowCap(modifier: Modifier = Modifier, fall: Boolean) {
     Canvas(modifier) {
         val w = size.width
         drawLine(Color.White.copy(alpha = 0.75f), Offset(0f, 2f), Offset(w, 2f), strokeWidth = if (fall) 3f else 6f)
-        for (x in 0..w step 18) {
-            val r = (x % 7 + 3).toFloat()
-            drawCircle(Color.White.copy(alpha = 0.55f), radius = r, center = Offset(x.toFloat(), 3f))
+        var x = 0f
+        while (x <= w) {
+            val r = (x % 7f + 3f)
+            drawCircle(Color.White.copy(alpha = 0.55f), radius = r, center = Offset(x, 3f))
+            x += 18f
         }
     }
 }
