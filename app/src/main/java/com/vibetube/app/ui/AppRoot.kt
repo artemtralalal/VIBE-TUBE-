@@ -369,7 +369,7 @@ fun ShortsScreen(vm: AppViewModel) {
                     Spacer(Modifier.width(8.dp))
                     Text(author?.nickname ?: "", color = Color.White, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.width(8.dp))
-                    if (uid != null if (me != null && me != v.ownerId) SmallGlassBtnif (me != null && me != v.ownerId) SmallGlassBtn uid != v.ownerId) SmallGlassBtn(if (sub) "Вы подписаны" else "Подписаться") { vm.toggleSubscribe(v.ownerId, sub) }
+                    if (uid != null && uid != v.ownerId) SmallGlassBtn(if (sub) "Вы подписаны" else "Подписаться") { vm.toggleSubscribe(v.ownerId, sub) }
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(v.title, color = Color.White, fontWeight = FontWeight.SemiBold)
