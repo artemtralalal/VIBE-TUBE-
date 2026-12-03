@@ -19,14 +19,21 @@ import androidx.compose.ui.unit.dp
 import com.vibetube.app.ui.theme.*
 
 @Composable
-fun VibeBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+fun VibeBackground(
+    modifier: Modifier = Modifier,
+    palette: VibePalette = VibePalette(VibeBg, VibeBg2, VibePurple.copy(alpha = 0.18f), VibeBlue.copy(alpha = 0.12f), false, false, true),
+    content: @Composable BoxScope.() -> Unit
+) {
     Box(
         modifier = modifier.background(
-            Brush.linearGradient(listOf(VibeBg, VibeBg2, Color(0xFF09051A)))
+            Brush.linearGradient(listOf(palette.bg1, palette.bg2, palette.bg1))
         )
     ) {
-        Box(Modifier.matchParentSize().background(Brush.radialGradient(listOf(VibePurple.copy(alpha = 0.18f), Color.Transparent), radius = 900f)))
-        Box(Modifier.matchParentSize().background(Brush.radialGradient(listOf(VibeBlue.copy(alpha = 0.12f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(900f, 300f), radius = 800f)))
+        Box(Modifier.matchParentSize().background(Brush.radialGradient(listOf(palette.glow1, Color.Transparent), radius = 900f)))
+        Box(Modifier.matchParentSize().background(Brush.radialGradient(listOf(palette.glow2, Color.Transparent), center = androidx.compose.ui.geometry.Offset(900f, 300f), radius = 800f)))
+        if (palette.snow || palette.aurora) {
+            SnowOverlay(Modifier.matchParentSize(), snow = palette.snow, aurora = palette.aurora, night = palette.isDark)
+        }
         content()
     }
 }
