@@ -39,7 +39,7 @@ import com.vibetube.app.media.NowPlayingType
 import com.vibetube.app.ui.components.*
 import com.vibetube.app.ui.theme.*
 import kotlinx.coroutines.delay
-import flowOf
+import kotlinx.coroutines.flow.flowOf
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -355,7 +355,7 @@ fun ShortsScreen(vm: AppViewModel) {
         val v = shorts[page]
         val author by vm.repo.observeUser(v.ownerId).collectAsState(initial = null)
         val likes by vm.repo.observeLikeCount(v.id).collectAsState(initial = 0)
-        val liked by (if (me != null) vm.repo.observeLiked(v.id, me) else flowOf(false)).collectAsState(initial = false)
+        val uid2 = me; val liked by (if (uid2 != null) vm.repo.observeLiked(v.id, uid2) else flowOf(false)).collectAsState(initial = false)
         val uid = me; val sub by (if (uid != null && uid != v.ownerId) vm.repo.observeSubscribed(uid, v.ownerId) else flowOf(false)).collectAsState(initial = false)
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             if (pager.currentPage == page) {
@@ -369,7 +369,7 @@ fun ShortsScreen(vm: AppViewModel) {
                     Spacer(Modifier.width(8.dp))
                     Text(author?.nickname ?: "", color = Color.White, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.width(8.dp))
-                    if (me != null && me != v.ownerId) SmallGlassBtn(if (sub) "Вы подписаны" else "Подписаться") { vm.toggleSubscribe(v.ownerId, sub) }
+                    if (uid != null if (me != null && me != v.ownerId) SmallGlassBtnif (me != null && me != v.ownerId) SmallGlassBtn uid != v.ownerId) SmallGlassBtn(if (sub) "Вы подписаны" else "Подписаться") { vm.toggleSubscribe(v.ownerId, sub) }
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(v.title, color = Color.White, fontWeight = FontWeight.SemiBold)
@@ -573,8 +573,6 @@ fun ProfileScreen(vm: AppViewModel, onUpload: () -> Unit, onSettings: () -> Unit
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
 fun UploadDialog(vm: AppViewModel, defaultShort: Boolean, onDismiss: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var title by remember { mutableStateOf("") }
@@ -619,6 +617,7 @@ fun UploadDialog(vm: AppViewModel, defaultShort: Boolean, onDismiss: () -> Unit)
         }
     })
 }
+@Composable
 fun SettingsDialog(vm: AppViewModel, onDismiss: () -> Unit) {
     val dark by vm.darkTheme.collectAsState()
     val autoplay by vm.autoplay.collectAsState()
