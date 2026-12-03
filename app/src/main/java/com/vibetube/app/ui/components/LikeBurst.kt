@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -81,7 +82,7 @@ fun LikeButton(
 
 @Composable
 private fun Modifier.graphicsLayerScale(s: Float): Modifier = this.then(
-    androidx.compose.ui.draw.graphicsLayer(scaleX = s, scaleY = s)
+    androidx.compose.ui.graphics.graphicsLayer(scaleX = s, scaleY = s)
 )
 
 @Composable
