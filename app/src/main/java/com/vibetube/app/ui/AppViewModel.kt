@@ -1,7 +1,9 @@
 package com.vibetube.app.ui
 
 import android.app.Application
+import android.content.ContentUris
 import android.net.Uri
+import android.provider.MediaStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.vibetube.app.VibeTubeApp
@@ -28,6 +30,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val repeat = session.repeat.stateIn(viewModelScope, SharingStarted.Eagerly, "off")
     val eqPreset = session.eqPreset.stateIn(viewModelScope, SharingStarted.Eagerly, "Custom")
     val eqBands = session.eqBands.stateIn(viewModelScope, SharingStarted.Eagerly, "")
+    val themeMode = session.themeMode.stateIn(viewModelScope, SharingStarted.Eagerly, "system")
+    val bgColor = session.bgColor.stateIn(viewModelScope, SharingStarted.Eagerly, "#080412")
+    val accentColor = session.accentColor.stateIn(viewModelScope, SharingStarted.Eagerly, "#7B61FF")
+    val aurora = session.aurora.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val showLabels = session.showLabels.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val navPosition = session.navPosition.stateIn(viewModelScope, SharingStarted.Eagerly, "center")
+    val playerStyle = session.playerStyle.stateIn(viewModelScope, SharingStarted.Eagerly, "vibe")
+    val bgPlay = session.bgPlay.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val dislikes = session.dislikes.stateIn(viewModelScope, SharingStarted.Eagerly, "")
 
     val currentUser = userId.flatMapLatest { id -> if (id == null) flowOf(null) else repo.observeUser(id) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -115,4 +126,48 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setRepeat(v: String) = viewModelScope.launch { session.setRepeat(v) }
     fun setEqPreset(v: String) = viewModelScope.launch { session.setEqPreset(v) }
     fun setEqBands(v: String) = viewModelScope.launch { session.setEqBands(v) }
+    fun setThemeMode(v: String) = viewModelScope.launch { session.setThemeMode(v) }
+    fun setBgColor(v: String) = viewModelScope.launch { session.setBgColor(v) }
+    fun setAccentColor(v: String) = viewModelScope.launch { session.setAccentColor(v) }
+    fun setAurora(v: Boolean) = viewModelScope.launch { session.setAurora(v) }
+    fun setShowLabels(v: Boolean) = viewModelScope.launch { session.setShowLabels(v) }
+    fun setNavPosition(v: String) = viewModelScope.launch { session.setNavPosition(v) }
+    fun setPlayerStyle(v: String) = viewModelScope.launch { session.setPlayerStyle(v) }
+    fun setBgPlay(v: Boolean) = viewModelScope.launch { session.setBgPlay(v) }
+    fun setDislike(videoId: String, disliked: Boolean) = viewModelScope.launch {
+        val map = dislikes.value.split(",").filter { it.contains(":") }.associate { it.split(":")[0] to it.split(":")[1] }.toMutableMap()
+        if (disliked) map[videoId] = "1" else map.remove(videoId)
+        session.setDislikes(map.entries.joinToString(",") { "${it.key}:${it.value}" })
+    }
+    fun isDisliked(videoId: String): Boolean = dislikes.value.split(",").any { it == "$videoId:1" }
+
+    /** Однократный импорт Video1.mp4 из загрузок и создание демо-канала. */
+    fun importSeedVideo() = viewModelScope.launch {
+        var owner = repo.getUserByUsername("vibetube")
+        if (owner == null) {
+            owner = UserEntity("seed-vibetube", "vibetube", "VibeTube", "Официальный канал VibeTube", null, "")
+            repo.upsertUser(owner)
+        }
+        if (repo.observeVideos().first().any { it.title.equals("Video1", true) }) return@launch
+        val cr = getApplication<Application>().contentResolver
+        val cursor = cr.query(
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+            arrayOf(MediaStore.Video.Media._ID),
+            "${MediaStore.Video.Media.DISPLAY_NAME} LIKE ?",
+            arrayOf("%video1%"),
+            null
+        )
+        cursor?.use { c ->
+            if (c.moveToFirst()) {
+                val id = c.getLong(c.getColumnIndexOrThrow(MediaStore.Video.Media._ID))
+                val uri = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
+                try {
+                    val stored = FileStore.importMedia(getApplication(), uri, "videos")
+                    repo.addVideo(
+                        VideoEntity(UUID.randomUUID().toString(), owner.id, "Video1", "Видео с устройства", stored, null, "Развлечения", false)
+                    )
+                } catch (_: Exception) {}
+            }
+        }
+    }
 }
