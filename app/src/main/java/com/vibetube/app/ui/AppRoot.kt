@@ -8,6 +8,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.*
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -754,7 +755,7 @@ fun SettingsDialog(vm: AppViewModel, onWinter: () -> Unit, onDismiss: () -> Unit
             item { SettingSwitch("Фоновая игра при выключенном экране", bgPlay) { vm.setBgPlay(it) } }
             item { SettingSwitch("Автовоспроизведение", autoplay) { vm.setAutoplay(it) } }
             item { Text("Стиль плеера", color = TextPrimary, fontWeight = FontWeight.SemiBold) }
-            item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("vibe" to "Vibe", "youtube_music" to "YouTube Music", "minimal" to "Минимал").forEach { (id, name) -> GlassButtonBg(Modifier.clickable { vm.setPlayerStyle(id) }, shape = RoundedCornerShape(10.dp), highlight = pStyle == id) { Box(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) { Text(name, color = TextPrimary, fontSize = 12.sp) } } } } }
+            item { LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(listOf("vibe" to "Vibe", "youtube_music" to "YouTube Music", "minimal" to "Минимал")) { (id, name) -> GlassButtonBg(Modifier.clickable { vm.setPlayerStyle(id) }, shape = RoundedCornerShape(10.dp), highlight = pStyle == id) { Box(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) { Text(name, color = TextPrimary, fontSize = 12.sp) } } } } }
             item { SettingSwitch("Уведомления", notifs) { vm.setNotifications(it) } }
             item { Text("Качество видео: $quality", color=TextPrimary) }
             item { Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){ listOf("Auto","720p","1080p").forEach { q -> GlassButtonBg(Modifier.clickable{vm.setQuality(q)}, shape=RoundedCornerShape(10.dp), highlight=q==quality){ Box(Modifier.padding(8.dp)){ Text(q, color=TextPrimary) } } } } }
@@ -790,6 +791,7 @@ fun VideoPlayerDialog(vm: AppViewModel, onDismiss: () -> Unit, winter: Boolean =
     var quality by remember { mutableStateOf("Auto") }
     var disliked by remember(vid) { mutableStateOf(vid?.let { vm.isDisliked(it.id) } ?: false) }
     var seeking by remember { mutableStateOf(false) }
+    var seekW by remember { mutableFloatStateOf(1f) }
 
     AlertDialog(onDismissRequest=onDismiss, containerColor=Color(0xFF120A22), confirmButton={}, modifier=Modifier.fillMaxSize(), title={}, text={
         LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -831,7 +833,7 @@ fun VideoPlayerDialog(vm: AppViewModel, onDismiss: () -> Unit, winter: Boolean =
                             Spacer(Modifier.weight(1f))
                             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(fmtTime(pos), color = Color.White, fontSize = 11.sp)
-                                Box(Modifier.weight(1f).height(if (seeking) 26.dp else 14.dp).padding(horizontal = 6.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.18f)).pointerInput(Unit) {
+                                Box(Modifier.weight(1f).height(if (seeking) 26.dp else 14.dp).padding(horizontal = 6.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.18f)).onSizeChanged { seekW = it.width.toFloat() }.pointerInput(Unit) {
                                     detectTapGestures(onPress = { o ->
                                         seeking = true
                                         val p = (o.x / size.width).coerceIn(0f, 1f)
@@ -840,7 +842,7 @@ fun VideoPlayerDialog(vm: AppViewModel, onDismiss: () -> Unit, winter: Boolean =
                                     })
                                 }, contentAlignment = Alignment.Center) {
                                     Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(VibeBlue.copy(alpha = 0.7f)))
-                                    Box(Modifier.offset(x = ((if (dur > 0) pos.toFloat() / dur else 0f) * size.width).dp).size(if (seeking) 20.dp else 12.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color.White, VibeBlue))))
+                                    Box(Modifier.offset(x = (((if (dur > 0) pos.toFloat() / dur else 0f) * seekW) / androidx.compose.ui.platform.LocalDensity.current.density).dp).size(if (seeking) 20.dp else 12.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color.White, VibeBlue))))
                                 }
                                 Text(fmtTime(dur), color = Color.White, fontSize = 11.sp)
                                 IconButton(onClick = { vm.player.toggle() }) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Color.White) }
