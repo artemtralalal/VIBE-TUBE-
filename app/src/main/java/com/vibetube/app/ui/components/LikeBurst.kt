@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -82,7 +83,7 @@ fun LikeButton(
 
 @Composable
 private fun Modifier.graphicsLayerScale(s: Float): Modifier = this.then(
-    androidx.compose.ui.graphics.graphicsLayer(scaleX = s, scaleY = s)
+    graphicsLayer(scaleX = s, scaleY = s)
 )
 
 @Composable
