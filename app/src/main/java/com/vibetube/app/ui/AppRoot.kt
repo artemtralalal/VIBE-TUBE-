@@ -52,7 +52,6 @@ private enum class Tab(val label: String, val icon: ImageVector, val selected: I
 }
 
 @Composable
-@Composable
 fun AppRoot(vm: AppViewModel) {
     var splash by remember { mutableStateOf(true) }
     val scale = remember { androidx.compose.animation.core.Animatable(0.7f) }
@@ -308,7 +307,8 @@ fun EmptyGlass(text: String) {
 fun VideoCardItem(vm: AppViewModel, video: VideoEntity, me: String?, onPlay: () -> Unit) {
     val author by vm.repo.observeUser(video.ownerId).collectAsState(initial = null)
     val likes by vm.repo.observeLikeCount(video.id).collectAsState(initial = 0)
-    val liked by (if (me != null) vm.repo.observeLiked(video.id, me) else flowOf(false)).collectAsState(initial = false)
+    val uid = me
+    val liked by (if (uid != null) vm.repo.observeLiked(video.id, uid) else flowOf(false)).collectAsState(initial = false)
     val card = VideoCard(video, author, likes, 0, liked)
     GlassBox(Modifier.fillMaxWidth().clickable { vm.playVideo(card); onPlay() }) {
         Column {
@@ -418,6 +418,8 @@ fun MusicScreen(vm: AppViewModel) {
     val dur by vm.player.duration.collectAsState()
     
     
+    val shuffle by vm.shuffle.collectAsState()
+    val repeatMode by vm.repeat.collectAsState()
     var newPl by remember { mutableStateOf("") }
     val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { vm.addMusicFromUri(it, it.lastPathSegment?.substringAfterLast('/') ?: "Трек") }
