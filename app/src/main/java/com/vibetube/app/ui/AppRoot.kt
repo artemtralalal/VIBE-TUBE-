@@ -506,7 +506,7 @@ fun EqualizerCard(vm: AppViewModel) {
 @Composable
 fun SubsScreen(vm: AppViewModel, onOpenPlayer: () -> Unit) {
     val me by vm.userId.collectAsState()
-    val followingIds by (if (me != null) vm.repo.observeFollowingIds(me!!) else flowOf(emptyList())).collectAsState(initial = emptyList())
+    val followingIds by (if (me != null) vm.repo.observeFollowingIds(me!!) else flowOf<List<String>>(emptyList())).collectAsState(initial = emptyList<String>())
     val all by vm.allVideos.collectAsState()
     val feed = all.filter { it.ownerId in followingIds && !it.isShort }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -655,7 +655,7 @@ fun VideoPlayerDialog(vm: AppViewModel, onDismiss: () -> Unit) {
     val likes by (vid?.let { vm.repo.observeLikeCount(it.id) } ?: flowOf(0)).collectAsState(initial = 0)
     val liked by (if (vid != null && uid != null) vm.repo.observeLiked(vid.id, uid) else flowOf(false)).collectAsState(initial = false)
     val sub by (if (vid != null && uid != null && uid != vid.ownerId) vm.repo.observeSubscribed(uid, vid.ownerId) else flowOf(false)).collectAsState(initial = false)
-    val comments by (vid?.let { vm.repo.observeComments(it.id) } ?: flowOf<List<com.vibetube.app.data.model.CommentEntity>>(emptyList())).collectAsState(initial = emptyList())
+    val comments by (vid?.let { vm.repo.observeComments(it.id) } ?: flowOf<List<com.vibetube.app.data.model.CommentEntity>>(emptyList())).collectAsState(initial = emptyList<com.vibetube.app.data.model.CommentEntity>())
     var comment by remember { mutableStateOf("") }
 
     AlertDialog(onDismissRequest=onDismiss, containerColor=Color(0xFF120A22), confirmButton={}, modifier=Modifier.fillMaxSize(), title={}, text={
