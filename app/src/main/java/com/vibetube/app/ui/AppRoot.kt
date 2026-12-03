@@ -195,7 +195,7 @@ fun MainShell(vm: AppViewModel) {
 }
 
 @Composable
-fun BottomGlassBar(current: Tab, onSelect: (Tab) -> Unit, musicPlaying: Boolean) {
+private fun BottomGlassBar(current: Tab, onSelect: (Tab) -> Unit, musicPlaying: Boolean) {
     GlassBox(Modifier.fillMaxWidth().padding(12.dp), shape = RoundedCornerShape(28.dp), alpha = 0.12f) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
             Tab.entries.forEach { t ->
@@ -356,7 +356,7 @@ fun ShortsScreen(vm: AppViewModel) {
         val author by vm.repo.observeUser(v.ownerId).collectAsState(initial = null)
         val likes by vm.repo.observeLikeCount(v.id).collectAsState(initial = 0)
         val liked by (if (me != null) vm.repo.observeLiked(v.id, me) else flowOf(false)).collectAsState(initial = false)
-        val sub by (if (me != null && me != v.ownerId) vm.repo.observeSubscribed(me!!, v.ownerId) else flowOf(false)).collectAsState(initial = false)
+        val uid = me; val sub by (if (uid != null val sub by (if (me != null && me != v.ownerId) vm.repo.observeSubscribed(me!!, v.ownerId) else flowOf(false)).collectAsState(initial = false)val sub by (if (me != null && me != v.ownerId) vm.repo.observeSubscribed(me!!, v.ownerId) else flowOf(false)).collectAsState(initial = false) uid != v.ownerId) vm.repo.observeSubscribed(uid, v.ownerId) else flowOf(false)).collectAsState(initial = false)
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             if (pager.currentPage == page) {
                 VideoSurface(vm)
@@ -438,7 +438,7 @@ fun MusicScreen(vm: AppViewModel) {
                         IconButton(onClick={ vm.player.seekTo((pos-10000).coerceAtLeast(0)) }) { Icon(Icons.Default.Replay10, null, tint=TextPrimary) }
                         IconButton(onClick={ vm.player.toggle() }) { Icon(if(playing) Icons.Default.PauseCircle else Icons.Default.PlayCircle, null, tint=VibeBlue, modifier=Modifier.size(44.dp)) }
                         IconButton(onClick={ vm.player.seekTo((pos+10000).coerceAtMost(dur)) }) { Icon(Icons.Default.Forward10, null, tint=TextPrimary) }
-                        IconButton(onClick={ val n = when(repeat){ "off"->"all"; "all"->"one"; else->"off" }; vm.setRepeat(n) }) { Icon(Icons.Default.Repeat, null, tint = if (repeat!="off") VibeBlue else TextPrimary) }
+                        IconButton(onClick={ val n = when(repeatMode){ "off"->"all"; "all"->"one"; else->"off" }; vm.setRepeat(n) }) { Icon(Icons.Default.Repeat, null, tint = if (repeatMode!="off") VibeBlue else TextPrimary) }
                     }
                 }
             }
@@ -647,15 +647,15 @@ fun VideoPlayerDialog(vm: AppViewModel, onDismiss: () -> Unit) {
     val playing by vm.player.isPlaying.collectAsState()
     val pos by vm.player.position.collectAsState()
     val dur by vm.player.duration.collectAsState()
-    
-    
     val me by vm.userId.collectAsState()
     val video by vm.repo.observeVideo(now.id).collectAsState(initial = null)
-    val author by (video?.let { vm.repo.observeUser(it.ownerId) } ?: flowOf<com.vibetube.app.data.model.UserEntity?>(null)).collectAsState(initial = null)
-    val likes by (video?.let { vm.repo.observeLikeCount(it.id) } ?: flowOf(0)).collectAsState(initial = 0)
-    val liked by (if (video != null && me != null) vm.repo.observeLiked(video.id, me!!) else flowOf(false)).collectAsState(initial = false)
-    val sub by (if (video != null && me != null && me != video!!.ownerId) vm.repo.observeSubscribed(me!!, video!!.ownerId) else flowOf(false)).collectAsState(initial = false)
-    val comments by (video?.let { vm.repo.observeComments(it.id) } ?: flowOf<List<com.vibetube.app.data.model.CommentEntity>>(emptyList())).collectAsState(initial = emptyList())
+    val vid = video
+    val uid = me
+    val author by (vid?.let { vm.repo.observeUser(it.ownerId) } ?: flowOf<com.vibetube.app.data.model.UserEntity?>(null)).collectAsState(initial = null)
+    val likes by (vid?.let { vm.repo.observeLikeCount(it.id) } ?: flowOf(0)).collectAsState(initial = 0)
+    val liked by (if (vid != null && uid != null) vm.repo.observeLiked(vid.id, uid) else flowOf(false)).collectAsState(initial = false)
+    val sub by (if (vid != null && uid != null && uid != vid.ownerId) vm.repo.observeSubscribed(uid, vid.ownerId) else flowOf(false)).collectAsState(initial = false)
+    val comments by (vid?.let { vm.repo.observeComments(it.id) } ?: flowOf<List<com.vibetube.app.data.model.CommentEntity>>(emptyList())).collectAsState(initial = emptyList())
     var comment by remember { mutableStateOf("") }
 
     AlertDialog(onDismissRequest=onDismiss, containerColor=Color(0xFF120A22), confirmButton={}, modifier=Modifier.fillMaxSize(), title={}, text={
