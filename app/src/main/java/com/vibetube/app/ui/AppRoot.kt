@@ -356,7 +356,7 @@ fun ShortsScreen(vm: AppViewModel) {
         val author by vm.repo.observeUser(v.ownerId).collectAsState(initial = null)
         val likes by vm.repo.observeLikeCount(v.id).collectAsState(initial = 0)
         val liked by (if (me != null) vm.repo.observeLiked(v.id, me) else flowOf(false)).collectAsState(initial = false)
-        val uid = me; val sub by (if (uid != null val sub by (if (me != null && me != v.ownerId) vm.repo.observeSubscribed(me!!, v.ownerId) else flowOf(false)).collectAsState(initial = false)val sub by (if (me != null && me != v.ownerId) vm.repo.observeSubscribed(me!!, v.ownerId) else flowOf(false)).collectAsState(initial = false) uid != v.ownerId) vm.repo.observeSubscribed(uid, v.ownerId) else flowOf(false)).collectAsState(initial = false)
+        val uid = me; val sub by (if (uid != null && uid != v.ownerId) vm.repo.observeSubscribed(uid, v.ownerId) else flowOf(false)).collectAsState(initial = false)
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             if (pager.currentPage == page) {
                 VideoSurface(vm)
