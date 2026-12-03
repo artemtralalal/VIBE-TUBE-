@@ -14,10 +14,10 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
-    private val app = app as VibeTubeApp
-    val repo = app.repository
-    val session = app.session
-    val player = app.playerManager
+    private val vibeApp = app as VibeTubeApp
+    val repo = vibeApp.repository
+    val session = vibeApp.session
+    val player = vibeApp.playerManager
 
     val userId = session.userId.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val darkTheme = session.darkTheme.stateIn(viewModelScope, SharingStarted.Eagerly, true)
